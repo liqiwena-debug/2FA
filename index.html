@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>谷歌身份验证器 (Web版)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/otpauth/9.2.1/otpauth.umd.min.js"></script>
+    <style>
+        body {
+            background-color: #f7f9fa;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .card {
+            background: white;
+            padding: 40px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            text-align: center;
+            width: 100%;
+            max-width: 400px;
+        }
+        h1 {
+            color: #333;
+            font-size: 24px;
+            margin-bottom: 10px;
+        }
+        .alert {
+            background-color: #ffeaea;
+            color: #d32f2f;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 14px;
+            margin-bottom: 20px;
+            display: none; /* 默认隐藏 */
+        }
+        .code-display {
+            background-color: #ffc107; /* 黄色背景 */
+            color: white;
+            font-size: 48px;
+            font-weight: bold;
+            padding: 20px 0;
+            border-radius: 6px;
+            letter-spacing: 8px;
+            margin: 20px 0;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+        }
+        .timer-bar {
+            height: 4px;
+            background-color: #e0e0e0;
+            border-radius: 2px;
+            margin-bottom: 20px;
+            overflow: hidden;
+        }
+        .timer-progress {
+            height: 100%;
+            background-color: #ff9800;
+            width: 100%;
+            transition: width 1s linear;
+        }
+        .btn {
+            background-color: #009688;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+        }
+        .btn:hover {
+            background-color: #00796b;
+        }
+        .instructions {
+            margin-top: 30px;
+            text-align: left;
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 4px;
+            font-size: 13px;
+            color: #666;
+            line-height: 1.6;
+            border-left: 3px solid #009688;
+        }
+        .key-info {
+            font-size: 12px;
+            color: #999;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h1>谷歌身份验证器</h1>
+    
+    <div id="error-msg" class="alert">
+        未检测到密钥，请在网址后添加您的密钥<br>例如: index.html?YOUR_KEY
+    </div>
+
+    <div class="key-info" id="key-display">当前密钥: 未设置</div>
+
+    <div id="otp-code" class="code-display">------</div>
+
+    <div class="timer-bar">
+        <div id="progress" class="timer-progress"></div>
+    </div>
+
+    <button class="btn" onclick="copyCode()">复制验证码</button>
+
+    <div class="instructions">
+        <strong>使用说明：</strong><br>
+        1. 在浏览器地址栏的文件名后加 ? 和密钥<br>
+        2. 例如：<code>index.html?JBSWY3DPEHPK3PXP</code><br>
+        3. 验证码每30秒自动更新<br>
+        4. 所有计算在本地完成，安全无泄露
+    </div>
+</div>
+
+<script>
+    // 1. 获取 URL 中的密钥 (问号后面的部分)
+    // 比如 index.html?MYSECRETKEY -> secret = "MYSECRETKEY"
+    let secret = window.location.search.substring(1); 
+
+    const codeEl = document.getElementById('otp-code');
+    const errorEl = document.getElementById('error-msg');
+    const progressEl = document.getElementById('progress');
+    const keyDisplayEl = document.getElementById('key-display');
+
+    // 移除可能存在的空格或无关字符
+    secret = secret.replace(/[^A-Z2-7]/gi, "");
+
+    if (!secret || secret.length < 16) {
+        errorEl.style.display = 'block';
+        codeEl.innerText = "------";
+        keyDisplayEl.innerText = "当前密钥: 无有效密钥";
+    } else {
+        keyDisplayEl.innerText = "当前密钥 (已隐藏部分): " + secret.substring(0, 4) + "***" + secret.substring(secret.length-4);
+        startTOTP();
+    }
+
+    function startTOTP() {
+        // 创建 TOTP 对象
+        const totp = new OTPAuth.TOTP({
+            algorithm: 'SHA1',
+            digits: 6,
+            period: 30,
+            secret: OTPAuth.Secret.fromBase32(secret)
+        });
+
+        // 更新函数
+        function update() {
+            // 生成验证码
+            const token = totp.generate();
+            // 格式化：中间加个空格，方便阅读 (123 456)
+            codeEl.innerText = token.substring(0, 3) + " " + token.substring(3, 6);
+
+            // 计算进度条
+            const epoch = Math.floor(Date.now() / 1000);
+            const count = epoch % 30;
+            const percent = ((30 - count) / 30) * 100;
+            progressEl.style.width = percent + "%";
+        }
+
+        // 立即执行一次，然后每秒刷新
+        update();
+        setInterval(update, 1000);
+    }
+
+    // 复制功能
+    function copyCode() {
+        const code = codeEl.innerText.replace(" ", ""); // 去掉空格再复制
+        if(code === "------") return;
+        
+        navigator.clipboard.writeText(code).then(() => {
+            const btn = document.querySelector('.btn');
+            const originalText = btn.innerText;
+            btn.innerText = "已复制！";
+            btn.style.backgroundColor = "#4caf50";
+            setTimeout(() => {
+                btn.innerText = originalText;
+                btn.style.backgroundColor = "#009688";
+            }, 1500);
+        });
+    }
+</script>
+
+</body>
+</html>
